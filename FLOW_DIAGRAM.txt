@@ -1,0 +1,272 @@
+/*
+ * COUNSELOR FLOW - COMPLETE LIFECYCLE DIAGRAM
+ * ============================================
+ * 
+ * ┌─────────────────────────────────────────────────────────────────────┐
+ * │                          LOGIN & AUTH                                │
+ * │  POST /api/auth/login → JWT + roles (counselor)                     │
+ * │  Optional: MFA verification                                          │
+ * └─────────────────────┬───────────────────────────────────────────────┘
+ *                       ↓
+ * ┌─────────────────────────────────────────────────────────────────────┐
+ * │                    ONBOARDING / PROFILE SETUP                        │
+ * │  1. Complete profile (specialization, bio, photo)                   │
+ * │  2. Upload license/certificates                                      │
+ * │  3. Set availability (weekly schedule + time slots)                 │
+ * │     POST /api/providers/{id}/profile                                │
+ * │     POST /api/providers/{id}/documents                              │
+ * │     PUT /api/providers/{id}/availability                            │
+ * └─────────────────────┬───────────────────────────────────────────────┘
+ *                       ↓
+ * ┌─────────────────────────────────────────────────────────────────────┐
+ * │                      COUNSELOR DASHBOARD                             │
+ * │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐             │
+ * │  │ Today's      │  │ Queued       │  │ Pending      │             │
+ * │  │ Sessions: 3  │  │ Chats: 2     │  │ Tasks: 5     │             │
+ * │  └──────────────┘  └──────────────┘  └──────────────┘             │
+ * │                                                                      │
+ * │  Quick Actions:                                                     │
+ * │  [Manage Schedule] [View Clients] [Block Time Off]                 │
+ * │  [My Profile] [Performance] [Support]                              │
+ * │                                                                      │
+ * │  Upcoming Sessions:                                                 │
+ * │  ┌────────────────────────────────────────────────────┐           │
+ * │  │ John Doe - Video Session - In 1 hour  [Start]     │           │
+ * │  │ Jane Smith - Chat Session - In 3 hours [Start]    │           │
+ * │  │ Mike Wilson - Voice Session - Tomorrow  [View]     │           │
+ * │  └────────────────────────────────────────────────────┘           │
+ * │                                                                      │
+ * │  Bottom Nav: [Dashboard] [Schedule] [Clients] [Stats]              │
+ * └─────────────────────┬───────────────────────────────────────────────┘
+ *                       ↓
+ *              ┌────────┴────────┐
+ *              ↓                 ↓
+ * ┌──────────────────┐  ┌──────────────────────────────────────┐
+ * │   APPOINTMENTS   │  │     MANAGE AVAILABILITY              │
+ * │                  │  │                                      │
+ * │ Filters:         │  │ Weekly Schedule:                     │
+ * │ • All            │  │ Monday:   9:00-12:00, 14:00-17:00   │
+ * │ • Upcoming       │  │ Tuesday:  -                          │
+ * │ • Completed      │  │ Wednesday: 10:00-16:00              │
+ * │ • Cancelled      │  │ ...                                  │
+ * │                  │  │                                      │
+ * │ Session Cards    │  │ Blocked Dates (PTO):                │
+ * │ with type, time, │  │ • Dec 25, 2024                      │
+ * │ status, risk     │  │ • Jan 1, 2025                       │
+ * │                  │  │                                      │
+ * │ GET /api/        │  │ Calendar Integration:               │
+ * │ counselor/       │  │ [Google Calendar] [Outlook]         │
+ * │ appointments     │  │                                      │
+ * └──────────────────┘  └──────────────────────────────────────┘
+ *
+ * ┌─────────────────────────────────────────────────────────────────────┐
+ * │                         SESSION FLOW                                 │
+ * │                                                                      │
+ * │  PRE-SESSION (Scheduled)                                            │
+ * │  ┌────────────────────────────────────────────────┐                │
+ * │  │ Client: John Doe                               │                │
+ * │  │ Type: Video Session (60 min)                   │                │
+ * │  │ Scheduled: Today at 14:00                      │                │
+ * │  │                                                 │                │
+ * │  │           [Start Session]                       │                │
+ * │  └────────────────────────────────────────────────┘                │
+ * │                       ↓                                              │
+ * │  POST /api/sessions/{id}/start                                     │
+ * │  → Status: In Progress                                              │
+ * │  → Signal server / WebRTC negotiation                              │
+ * │                       ↓                                              │
+ * │  DURING SESSION (In Progress)                                       │
+ * │  ┌────────────────────────────────────────────────┐                │
+ * │  │ 🔴 Session In Progress     Timer: 00:23:15     │                │
+ * │  │                                                 │                │
+ * │  │ [Video Active]              [End Session]      │                │
+ * │  │                                                 │                │
+ * │  │ Session Notes (Private, Encrypted):            │                │
+ * │  │ ┌─────────────────────────────────────────┐   │                │
+ * │  │ │ Client expressing anxiety about...       │   │                │
+ * │  │ │ Discussed coping mechanisms...           │   │                │
+ * │  │ └─────────────────────────────────────────┘   │                │
+ * │  │              [Save Notes]                       │                │
+ * │  │                                                 │                │
+ * │  │ Risk Assessment:                               │                │
+ * │  │ ○ None  ○ Low  ⦿ Medium  ○ High  ○ Critical   │                │
+ * │  │                                                 │                │
+ * │  │ [Create Incident Report]  [Escalate to Doctor] │                │
+ * │  └────────────────────────────────────────────────┘                │
+ * │                                                                      │
+ * │  Available Actions:                                                 │
+ * │  • POST /api/sessions/{id}/notes - Save private notes              │
+ * │  • POST /api/sessions/{id}/risk - Mark risk level                  │
+ * │  • POST /api/incidents - Create incident (notify admin & doctor)   │
+ * │  • POST /api/consults - Escalate to doctor with context            │
+ * │                       ↓                                              │
+ * │  POST /api/sessions/{id}/end                                       │
+ * │  → Calculate duration, billing                                      │
+ * │                       ↓                                              │
+ * │  POST-SESSION (Completed)                                           │
+ * │  ┌────────────────────────────────────────────────┐                │
+ * │  │ Session Summary                                │                │
+ * │  │                                                 │                │
+ * │  │ Client: John Doe                               │                │
+ * │  │ Duration: 58 minutes                           │                │
+ * │  │ Risk Level: Medium                             │                │
+ * │  │                                                 │                │
+ * │  │ Recommended Next Steps:                        │                │
+ * │  │ ┌─────────────────────────────────────────┐   │                │
+ * │  │ │ Continue weekly sessions...              │   │                │
+ * │  │ │ Homework: practice mindfulness...        │   │                │
+ * │  │ └─────────────────────────────────────────┘   │                │
+ * │  │                                                 │                │
+ * │  │            [Save & Close]                       │                │
+ * │  └────────────────────────────────────────────────┘                │
+ * │                                                                      │
+ * │  → Client receives session summary + follow-up tasks                │
+ * │  → Billing record updated (pay-per-minute if applicable)           │
+ * └─────────────────────────────────────────────────────────────────────┘
+ *
+ * ┌─────────────────────────────────────────────────────────────────────┐
+ * │                      CLIENT RECORDS                                  │
+ * │                                                                      │
+ * │  [Search: ___________]                                              │
+ * │                                                                      │
+ * │  🔒 All client data is confidential and encrypted                   │
+ * │                                                                      │
+ * │  ┌────────────────────────────────────────────────┐                │
+ * │  │ John Doe                    [Active]           │                │
+ * │  │ 12 sessions  •  Last: 2 days ago               │                │
+ * │  ├────────────────────────────────────────────────┤                │
+ * │  │ Jane Smith                  [Active]           │                │
+ * │  │ 8 sessions   •  Last: 5 days ago               │                │
+ * │  └────────────────────────────────────────────────┘                │
+ * │                                                                      │
+ * │  Click to view:                                                     │
+ * │  • Session history                                                  │
+ * │  • Private notes (access logged)                                   │
+ * │  • Schedule new session                                             │
+ * │  • Send message                                                     │
+ * │                                                                      │
+ * │  Permissions: view_assigned_clients only                            │
+ * │  Access logs recorded for audit                                     │
+ * └─────────────────────────────────────────────────────────────────────┘
+ *
+ * ┌─────────────────────────────────────────────────────────────────────┐
+ * │                  PERFORMANCE & PAYMENTS                              │
+ * │                                                                      │
+ * │  Time Period: [Week] [Month] [Year]                                │
+ * │                                                                      │
+ * │  💰 Total Earnings: $15,420.50                                     │
+ * │     This Month: $1,840.00                                           │
+ * │                 [Request Payout]                                    │
+ * │                                                                      │
+ * │  Performance Metrics:                                               │
+ * │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐          │
+ * │  │ Sessions │  │  Rating  │  │Completion│  │ Response │          │
+ * │  │    28    │  │   4.8    │  │  96.5%   │  │  3.2m    │          │
+ * │  └──────────┘  └──────────┘  └──────────┘  └──────────┘          │
+ * │                                                                      │
+ * │  Session Breakdown:                                                 │
+ * │  Video:  18/28  ████████████████░░░░░░░░  64%                      │
+ * │  Voice:   6/28  ████░░░░░░░░░░░░░░░░░░░░  21%                      │
+ * │  Chat:    4/28  ███░░░░░░░░░░░░░░░░░░░░░  14%                      │
+ * │                                                                      │
+ * │  Client Satisfaction:                                               │
+ * │  5⭐ ████████████████████████  156 (48%)                            │
+ * │  4⭐ ████████████████          98  (30%)                            │
+ * │  3⭐ ███████                   45  (14%)                            │
+ * │  2⭐ ██                        18  (6%)                             │
+ * │  1⭐ █                         7   (2%)                             │
+ * │                                                                      │
+ * │  Payout History:                                                    │
+ * │  ✓ Completed  $1,250.00  Oct 15, 2024                              │
+ * │  ✓ Completed  $980.50    Sep 15, 2024                              │
+ * │  ⏱ Pending    $1,840.00  Nov 15, 2024                              │
+ * │                                                                      │
+ * │  GET /api/counselor/stats                                          │
+ * │  POST /api/counselor/payouts (requires admin approval)             │
+ * └─────────────────────────────────────────────────────────────────────┘
+ *
+ * ┌─────────────────────────────────────────────────────────────────────┐
+ * │                     ESCALATIONS & INCIDENTS                          │
+ * │                                                                      │
+ * │  Risk Detection → POST /api/incidents                               │
+ * │  ├─ Auto-notify admin                                               │
+ * │  ├─ Auto-notify on-call doctor                                      │
+ * │  ├─ Trigger incident workflow                                       │
+ * │  └─ Request emergency contact (if needed, per SOP)                 │
+ * │                                                                      │
+ * │  Medical Issues → POST /api/consults                                │
+ * │  ├─ Include session context                                         │
+ * │  ├─ Provide escalation reason                                       │
+ * │  ├─ Create consultation ticket                                      │
+ * │  └─ Notify medical team                                             │
+ * └─────────────────────────────────────────────────────────────────────┘
+ *
+ * ┌─────────────────────────────────────────────────────────────────────┐
+ * │                         LOGOUT                                       │
+ * │  POST /api/auth/logout → Revoke JWT tokens                         │
+ * │  Clear local storage                                                │
+ * │  Redirect to login                                                  │
+ * └─────────────────────────────────────────────────────────────────────┘
+ *
+ * EDGE CASES & RULES:
+ * ==================
+ * 
+ * 1. FORCED BREAKS
+ *    - Limit consecutive sessions to prevent burnout
+ *    - Mandatory break after X sessions
+ *    - Warning before reaching limit
+ * 
+ * 2. TRAINING & COMPLIANCE
+ *    - Mandatory training reminders
+ *    - Compliance checks before sessions
+ *    - Certificate expiration alerts
+ * 
+ * 3. NOTE PRIVACY
+ *    - Counselors can't see other counselors' notes
+ *    - Admin access requires special permission + audit log
+ *    - All notes encrypted at rest
+ * 
+ * 4. RE-AUTHENTICATION
+ *    - Required if inactive > X minutes
+ *    - Before accessing sensitive operations
+ *    - Before viewing client records
+ * 
+ * 5. ACCESS CONTROL
+ *    - View assigned clients only (view_assigned_clients permission)
+ *    - All client data access logged
+ *    - Permission checks on all operations:
+ *      • start_session
+ *      • view_assigned_clients
+ *      • create_incident
+ *      • escalate_session
+ * 
+ * 6. CONFIDENTIALITY
+ *    - HIPAA-compliant data handling
+ *    - Encrypted storage for notes
+ *    - Audit trails for all access
+ *    - Access logs with timestamps
+ * 
+ * SECURITY FEATURES:
+ * =================
+ * 
+ * • JWT-based authentication
+ * • Role-based access control (RBAC)
+ * • Optional MFA for counselors
+ * • Encrypted notes storage
+ * • Access logging and audit trails
+ * • Session timeout protection
+ * • Re-authentication for sensitive ops
+ * • Permission-based API calls
+ * 
+ * INTEGRATIONS:
+ * ============
+ * 
+ * • WebRTC for video/voice sessions
+ * • Google Calendar sync
+ * • Outlook calendar sync
+ * • Push notifications for reminders
+ * • Email notifications
+ * • SMS alerts (optional)
+ * • Payment gateway for payouts
+ * 
+ */
